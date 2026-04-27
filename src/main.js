@@ -111,11 +111,14 @@ async function showTLDR() {
   }
 }
 
-// ── Page scroll tracking ──
+// ── Page scroll tracking + navigation ──
 const pageIndicator = document.getElementById('page-indicator');
-pdfViewer.addEventListener('scroll', () => {
+const btnPrev = document.getElementById('btn-prev');
+const btnNext = document.getElementById('btn-next');
+
+function getCurrentPage() {
   const pages = document.querySelectorAll('.pdf-page-wrapper');
-  if (pages.length === 0) return;
+  if (pages.length === 0) return { current: 0, total: 0 };
 
   const scrollTop = pdfViewer.scrollTop;
   const viewerMid = scrollTop + pdfViewer.clientHeight / 2;
@@ -127,7 +130,48 @@ pdfViewer.addEventListener('scroll', () => {
     }
   });
 
-  pageIndicator.textContent = `${currentPage} / ${pages.length}`;
+  return { current: currentPage, total: pages.length };
+}
+
+function scrollToPage(pageNum) {
+  const page = document.querySelector(`.pdf-page-wrapper[data-page="${pageNum}"]`);
+  if (page) {
+    page.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+pdfViewer.addEventListener('scroll', () => {
+  const { current, total } = getCurrentPage();
+  if (total > 0) pageIndicator.textContent = `${current} / ${total}`;
 });
+
+btnPrev.addEventListener('click', () => {
+  const { current } = getCurrentPage();
+  if (current > 1) scrollToPage(current - 1);
+});
+
+btnNext.addEventListener('click', () => {
+  const { current, total } = getCurrentPage();
+  if (current < total) scrollToPage(current + 1);
+});
+
+// ── Auto-load sample PDF for development ──
+async function tryLoadSamplePDF() {
+  try {
+    const response = await fetch('/sample.pdf');
+    if (!response.ok) return;
+    const data = await response.arrayBuffer();
+    welcomeScreen.classList.add('hidden');
+    pdfViewer.classList.remove('hidden');
+    await loadPDF(data);
+    console.log('📄 Auto-loaded sample PDF');
+  } catch (e) {
+    // No sample PDF available, show welcome screen
+    console.log('ℹ️ No sample PDF found, showing welcome screen');
+  }
+}
+
+// Check if we have a sample PDF
+tryLoadSamplePDF();
 
 console.log('🧠 smartPDF initialized');
