@@ -1,0 +1,16 @@
+{
+  "name": "smartpdf",
+  "version": "0.1.0",
+  "description": "AI-native scientific paper reader",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  },
+  "dependencies": {
+    "pdfjs-dist": "^4.9.155"
+  }
+}
