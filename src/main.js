@@ -7,6 +7,8 @@ import { loadPDF, zoomIn, zoomOut, getFullText } from './modules/pdfRenderer.js'
 import { initTooltipEngine } from './modules/tooltipEngine.js';
 import { initTextSelection } from './modules/textSelection.js';
 import * as aiService from './services/aiService.js';
+import { getSettings, saveSettings, OLLAMA_MODELS } from './services/settings.js';
+import { testConnection } from './services/aiProvider.js';
 
 // ── DOM references ──
 const welcomeScreen = document.getElementById('welcome-screen');
@@ -22,9 +24,23 @@ const tldrOverlay = document.getElementById('tldr-overlay');
 const tldrContent = document.getElementById('tldr-content');
 const btnCloseTldr = document.getElementById('btn-close-tldr');
 
+// Settings DOM
+const btnSettings = document.getElementById('btn-settings');
+const settingsOverlay = document.getElementById('settings-overlay');
+const btnCloseSettings = document.getElementById('btn-close-settings');
+const btnSaveSettings = document.getElementById('btn-save-settings');
+const btnTestConnection = document.getElementById('btn-test-connection');
+const settingOllamaUrl = document.getElementById('setting-ollama-url');
+const settingOllamaModel = document.getElementById('setting-ollama-model');
+const testResultEl = document.getElementById('test-result');
+const aiStatusBanner = document.getElementById('ai-status-banner');
+const aiStatusIcon = document.getElementById('ai-status-icon');
+const aiStatusText = document.getElementById('ai-status-text');
+
 // ── Initialize modules ──
 initTooltipEngine();
 initTextSelection();
+initSettingsUI();
 
 // ── File upload handling ──
 function handleFile(file) {
@@ -173,5 +189,100 @@ async function tryLoadSamplePDF() {
 
 // Check if we have a sample PDF
 tryLoadSamplePDF();
+
+// ── Settings Modal ──────────────────────────────────────────
+
+function initSettingsUI() {
+  // Populate model dropdown
+  populateModelDropdown();
+
+  // Load saved settings into form
+  const settings = getSettings();
+  settingOllamaUrl.value = settings.ollamaUrl || 'http://localhost:11434';
+  settingOllamaModel.value = settings.ollamaModel || 'gemma4:e4b';
+
+  // Open/close settings
+  btnSettings.addEventListener('click', openSettings);
+  btnCloseSettings.addEventListener('click', closeSettings);
+  settingsOverlay.addEventListener('click', (e) => {
+    if (e.target === settingsOverlay) closeSettings();
+  });
+
+  // Save settings
+  btnSaveSettings.addEventListener('click', () => {
+    const newSettings = {
+      ollamaUrl: settingOllamaUrl.value.trim() || 'http://localhost:11434',
+      ollamaModel: settingOllamaModel.value,
+    };
+    saveSettings(newSettings);
+    aiService.clearCache();
+    closeSettings();
+    // Re-check connection
+    checkOllamaStatus();
+    console.log('⚙️ Settings saved:', newSettings);
+  });
+
+  // Test connection
+  btnTestConnection.addEventListener('click', async () => {
+    testResultEl.textContent = 'Testing...';
+    testResultEl.className = 'test-result';
+    const result = await testConnection();
+    testResultEl.textContent = result.message;
+    testResultEl.className = `test-result ${result.ok ? 'success' : 'error'}`;
+
+    // Update status banner
+    updateStatusBanner(result.ok, result.message);
+  });
+
+  // Escape key closes settings
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !settingsOverlay.classList.contains('hidden')) {
+      closeSettings();
+    }
+  });
+
+  // Check Ollama status on startup (non-blocking)
+  checkOllamaStatus();
+}
+
+function populateModelDropdown() {
+  settingOllamaModel.innerHTML = '';
+  OLLAMA_MODELS.forEach((m) => {
+    const opt = document.createElement('option');
+    opt.value = m.id;
+    opt.textContent = m.label;
+    settingOllamaModel.appendChild(opt);
+  });
+}
+
+function openSettings() {
+  const settings = getSettings();
+  settingOllamaUrl.value = settings.ollamaUrl || 'http://localhost:11434';
+  settingOllamaModel.value = settings.ollamaModel || 'gemma4:e4b';
+  testResultEl.textContent = '';
+  settingsOverlay.classList.remove('hidden');
+}
+
+function closeSettings() {
+  settingsOverlay.classList.add('hidden');
+}
+
+function updateStatusBanner(connected, message) {
+  aiStatusBanner.className = `ai-status-banner ${connected ? 'ai-status-connected' : 'ai-status-mock'}`;
+  aiStatusIcon.textContent = connected ? '🟢' : '🔌';
+  aiStatusText.textContent = connected
+    ? `Ollama connected — using ${getSettings().ollamaModel}`
+    : 'Using mock responses — configure Ollama below';
+}
+
+async function checkOllamaStatus() {
+  const result = await testConnection();
+  updateStatusBanner(result.ok, result.message);
+  if (result.ok) {
+    console.log('🟢 Ollama connected:', result.message);
+  } else {
+    console.log('🔌 Ollama not available, using mock responses');
+  }
+}
 
 console.log('🧠 smartPDF initialized');
